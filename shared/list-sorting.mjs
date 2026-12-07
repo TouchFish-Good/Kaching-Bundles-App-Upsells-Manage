@@ -1,5 +1,5 @@
 export const storeSortColumns = [
-  { key: 'handle', label: '店铺' }, { key: 'storeId', label: '店铺 ID' }, { key: 'status', label: '安装状态' },
+  { key: 'handle', label: '店铺' }, { key: 'storeId', label: '店铺 ID' }, { key: 'campaignCount', label: '活动数量' }, { key: 'status', label: '安装状态' },
   { key: 'subscriptionState', label: '订阅状态' }, { key: 'plan', label: '套餐' }, { key: 'expiryAt', label: '到期/宽限时间' },
   { key: 'nextStartsAt', label: '下一期开始时间' }, { key: 'installedAt', label: '安装时间' }, { key: 'updatedAt', label: '安装状态更新时间' },
 ];

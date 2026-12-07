@@ -218,10 +218,10 @@ test('refreshing a shortened list recovers from an out-of-range page without los
 });
 
 test('Stores column headers toggle sorting across pages and use the store ID label', { timeout: 30000 }, async () => {
-  const rows = Array.from({ length: 27 }, (_, index) => ({ ...store, storeId: String(index + 1), handle: `shop-${String(27 - index).padStart(2, '0')}` }));
+  const rows = Array.from({ length: 27 }, (_, index) => ({ ...store, storeId: String(index + 1), handle: `shop-${String(27 - index).padStart(2, '0')}`, campaignCount: index === 0 ? 2 : index === 1 ? 10 : 0 }));
   const state = await fixture({ initialPath: '/stores?status=installed', storesResponse: ({ url, respond }) => {
     const sortBy = url.searchParams.get('sortBy');
-    const sorted = [...rows].sort((a, b) => (sortBy === 'handle' ? a.handle.localeCompare(b.handle) : Number(a.storeId) - Number(b.storeId)) * (url.searchParams.get('sortDirection') === 'desc' ? -1 : 1));
+    const sorted = [...rows].sort((a, b) => (sortBy === 'handle' ? a.handle.localeCompare(b.handle) : sortBy === 'campaignCount' ? a.campaignCount - b.campaignCount : Number(a.storeId) - Number(b.storeId)) * (url.searchParams.get('sortDirection') === 'desc' ? -1 : 1));
     const offset = Number(url.searchParams.get('offset') || 0);
     return respond({ data: { total: rows.length, items: sorted.slice(offset, offset + 25) } });
   } });
@@ -230,7 +230,8 @@ test('Stores column headers toggle sorting across pages and use the store ID lab
     await page.locator('tbody tr').first().waitFor();
     await shot(page, 'stores-sort-reference-1440');
     assert.equal(await page.getByRole('columnheader', { name: '店铺 ID' }).count(), 1);
-    assert.equal(await page.locator('thead button').count(), 9);
+    assert.equal(await page.getByRole('columnheader', { name: '活动数量' }).count(), 1);
+    assert.equal(await page.locator('thead button').count(), 10);
     await page.getByRole('button', { name: '下一页', exact: true }).click();
     await page.waitForURL(/offset=25/);
     await page.getByRole('button', { name: '店铺：升序排序', exact: true }).click();
@@ -240,6 +241,10 @@ test('Stores column headers toggle sorting across pages and use the store ID lab
     assert.equal(await page.locator('th[aria-sort="ascending"]').count(), 1);
     await page.getByRole('button', { name: '店铺：降序排序', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('tbody tr td')?.textContent === 'shop-27');
+    await page.getByRole('button', { name: '活动数量：升序排序', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('tbody tr td:nth-child(3)')?.textContent === '0');
+    await page.getByRole('button', { name: '活动数量：降序排序', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('tbody tr td:nth-child(3)')?.textContent === '10');
     await shot(page, 'stores-sorted-1440');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.mobile-table-sort').getByRole('combobox').selectOption('storeId');

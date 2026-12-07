@@ -60,8 +60,10 @@ function storeSummary(value: unknown): Record<string, unknown> {
     !['installed', 'uninstalled'].includes(value.status) || !text(value.installedAt) || !text(value.updatedAt)) {
     throw new Error('INVALID_SOURCE');
   }
+  if (value.campaignCount !== undefined && (!Number.isSafeInteger(value.campaignCount) || Number(value.campaignCount) < 0)) throw new Error('INVALID_SOURCE');
   return {
     storeId: value.storeId, handle: value.handle, scope: value.scope, status: value.status, installedAt: value.installedAt, updatedAt: value.updatedAt,
+    ...(value.campaignCount === undefined ? {} : { campaignCount: value.campaignCount }),
     subscription: storeSubscription(value.subscription),
   };
 }

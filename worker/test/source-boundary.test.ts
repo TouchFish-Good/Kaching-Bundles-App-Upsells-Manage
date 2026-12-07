@@ -59,6 +59,15 @@ async function ownerSession(): Promise<{ cookie: string; csrfToken: string }> {
 
 beforeEach(applyMigration);
 
+it('preserves zero and positive campaign counts and rejects invalid counts without inventing missing values', async () => {
+  const { projectSource } = await import('../source-projection');
+  const store = { storeId: '42', handle: 'shop', scope: '', status: 'installed', installedAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', subscription: null };
+  const project = (extra: Record<string, unknown>) => projectSource('/stores', { status: 200, body: { data: { total: 1, items: [{ ...store, ...extra }] } } });
+  for (const campaignCount of [0, 2, 10]) expect(project({ campaignCount }).body).toMatchObject({ data: { items: [{ campaignCount }] } });
+  expect(JSON.stringify(project({}).body)).not.toContain('campaignCount');
+  for (const campaignCount of [-1, 1.5, '10', null]) expect(() => project({ campaignCount })).toThrow('INVALID_SOURCE');
+});
+
 it('preserves validated optional next-period dates for store lists and details', async () => {
   const subscription = { state: 'active', plan: 'ultra', validUntil: 1796000000000, graceUntil: null, lastVerifiedAt: 1795400000000, nextStartsAt: 1796000000000, nextEndsAt: 1798000000000 };
   const store = { storeId: '42', handle: 'shop', scope: '', status: 'installed', installedAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', subscription };

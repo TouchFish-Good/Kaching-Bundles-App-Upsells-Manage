@@ -1,6 +1,23 @@
 # Developer Admin Console 进度
 
-更新日期：2026-11-02。
+更新日期：2026-12-07。
+
+2026-12-07 Stores／活动与排障列排序（本地验收完成，已获推送部署授权）：
+
+- Stores的9个数据列和“活动与排障”的8个数据列增加上下箭头，点击列名切换升／降序并以aria-sort公告当前方向；“查看”作为操作列保留详情链接。Stores列名“稳定 ID”改为“店铺 ID”。手机端记录视图增加同一字段／方向的排序选择。
+- 复用共享排序字段契约和表头组件；排序写入URL，保留搜索、状态和商家筛选，并重置分页。活动与排障增加每页25条的完整分页，避免原固定前100条截断。既有店铺详情活动列表随本批发布。
+- 管理后台校验排序白名单，经HMAC代理给商家Worker，后者在SQL分页前排序。店铺按handle字母顺序，长店铺ID保持精度，档位／版本按数值，时间按先后，空值均置后；订阅排序沿用现有摘要时间口径。源码不增加或修改焦点伪类、SHOPLINE写入或数据库迁移。
+- 16项前端测试（7项真实浏览器交互夹具＋9项展示回归）、52项管理后台Worker回归、商家Worker相关94项回归及两侧TypeScript检查通过。已实际查看1440px两页表头／方向截图，390px验证排序选择、方向切换与无整页横向溢出；截图位于 `/tmp/qb-admin-store-20261207/stores-sorted-1440.png`、`stores-sorted-390.png`、`campaigns-sorted-1440.png`、`campaigns-sorted-390.png`，均为测试数据。
+- 用户已在本轮明确授权推送并部署。本批仅提交店铺详情列表及本次排序相关源码、测试与进度；先前未跟踪的3份活动／反馈文档不提交。商家Worker需同步发布内部排序支持，实际提交与版本以发布回执为准。建议管理后台提交 `feat(admin): list store campaigns and sort data tables`，商家应用提交 `feat(admin): sort store and campaign queries before pagination`。
+
+2026-12-07 店铺详情内嵌活动列表（本地完成，待推送部署）：
+
+- 按用户确认的页面方案，将店铺详情的“查看该商家的活动”跳转按钮替换为该店铺活动列表，复用现有Owner只读 `/admin-api/v1/campaigns?storeId=…&limit=25&offset=…`，不传状态筛选。展示活动总数、名称／ID、状态（含启动待确认）、适用范围、档位数、开始时间、结束时间、最近更新及带当前storeId的详情链接。只读取应用现有活动记录，不修改商家活动或SHOPLINE折扣。
+- 每页25条，前后翻页及末页判断使用服务端total；分页单独保存为URL的campaignOffset，保留返回商家列表的原搜索参数。刷新后活动减少、当前页越界时自动回到最后一个有效页。每个店铺／页码独立挂载请求状态，迟到响应不覆盖新店铺活动；活动加载、刷新、错误重试独立于店铺身份和订阅信息。
+- 保持现有中性表格／状态标签样式；移动端改为带字段名的记录列表。修正原移动端section-heading规则会隐藏新活动计数的问题，仅增加店铺活动区域的局部规则，未新增或修改焦点伪类。
+- 新增 `web/test/store-campaigns.browser.test.mjs` 和 `npm run test:web`；浏览器回归先确认旧页面因缺少列表失败，再验证全部状态、27条记录分页、详情链接、错误后局部重试／空列表、跨店迟到响应丢弃、刷新后页码越界恢复及返回筛选保留。前端测试14/14通过（5项浏览器交互＋9项既有展示测试）；既有活动管理API回归9/9通过；TypeScript检查和前端生产构建通过。
+- Browser插件及其browser技能未提供，使用项目已有Playwright＋本地Chrome与Vite夹具服务验证1440×1000、390×844；首屏非空、无Vite错误遮罩、无非预期控制台错误，移动端无整页横向溢出。503是测试主动模拟的局部失败。参考与修改后截图保存在 `/tmp/qb-admin-store-20261207/`：`store-detail-reference-1440.png`、`store-detail-list-1440.png`、`store-detail-last-page-1440.png`、`store-detail-list-390.png`、`store-detail-last-page-390.png`、`store-detail-error-1440.png`；已实际查看参考图及两端末页截图。截图和接口响应均为测试数据，不是目标生产店铺实测。
+- 本批仅开发者后台仓库：`web/src/pages.tsx`、`web/src/campaigns.tsx`、`web/src/styles.css`、`web/test/store-campaigns.browser.test.mjs`、`package.json`及本进度文件，无删除。保留并排除先前未跟踪的3份活动／反馈计划文档；商家应用仓库原有赠品设计改动未动。未提交、推送、部署、执行数据库迁移或调用真实SHOPLINE写接口。建议提交 `feat(admin): show paginated campaigns on store detail pages`；目标线上店铺验收待用户授权发布后执行。
 
 2026-11-13 活动详情返回与市场金额排查（本地实现，待推送部署）：活动详情的“返回活动列表”不再携带当前商家 `storeId`，返回全量活动列表；共享回归测试覆盖该路由。指定市场金额继续只在展示层按币种精度格式化，已有回归覆盖 USD `250 -> 2.50`、CNY `8000 -> 80.00` 与 JPY `800 -> 800`；不改商家端、活动配置、保存值或折扣计算。开发者后台 Worker 全量测试 33/33、Worker TypeScript 检查和前端生产构建通过；构建环境 Node `20.17.0` 低于 Vite 建议版本但本次构建退出码为 0。
 

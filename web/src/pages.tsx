@@ -4,6 +4,9 @@ import { AlertCircle, ArrowLeft, ArrowRight, Copy, RefreshCw, Search, ServerOff 
 import { api, ApiError, type Admin, type ApplicationRequestEvent, type AuditEvent, type ErrorEvent, type List, type Overview, type Store } from './api';
 import { absoluteTime, metricDisplay, sourceMessage, type Metric } from './state.ts';
 import { RefreshButton } from './refresh-button';
+import { StoreCampaigns } from './campaigns';
+import { MobileTableSort, SortableHeader } from './table-controls';
+import { readListSort, storeSortColumns } from '../../shared/list-sorting.mjs';
 import { storeStatusUpdatedLabel, storeSubscriptionFilters, storeSubscriptionPresentation, storeUrl } from './store-presentation';
 
 function useResource<T>(path: string | null) {
@@ -74,20 +77,23 @@ function Empty({ filtered, subject, onClear }: { filtered: boolean; subject: str
 
 export function StoresPage() {
   const [params, setParams] = useSearchParams();
+  const sort = readListSort('stores', params) ?? readListSort('stores', new URLSearchParams())!;
   const query = params.get('query') || '';
   const status = params.get('status') || 'all';
   const subscriptionStatus = params.get('subscriptionStatus') || 'all';
   const offset = Math.max(0, Number(params.get('offset') || 0) || 0);
   const [draft, setDraft] = useState(query);
   useEffect(() => setDraft(query), [query]);
-  const path = `/stores?${new URLSearchParams({ query, status, subscriptionStatus, offset: String(offset), limit: '25' })}`;
+  const path = `/stores?${new URLSearchParams({ query, status, subscriptionStatus, offset: String(offset), limit: '25', ...sort })}`;
   const resource = useResource<List<Store>>(path);
   const update = (values: Record<string, string>) => { const next = new URLSearchParams(params); Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); if (!('offset' in values)) next.delete('offset'); setParams(next); };
+  const onSort = (sortBy: string) => update({ sortBy, sortDirection: sort.sortBy === sortBy && sort.sortDirection === 'asc' ? 'desc' : 'asc' });
   return <><PageTitle title="Stores" note="按稳定店铺 ID 核查授权与安装周期" action={<RefreshButton loading={resource.loading} onRefresh={resource.retry} />}/>
     <div className="toolbar"><form className="search-box" onSubmit={(event) => { event.preventDefault(); update({ query: draft }); }}><Search size={17} aria-hidden="true" /><label className="sr-only" htmlFor="store-query">搜索店铺</label><input id="store-query" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="店铺名称、域名或 ID" /><button type="submit" aria-label="搜索" title="搜索"><ArrowRight size={17} /></button></form>
       <label className="select-label">安装状态<select value={status} onChange={(event) => update({ status: event.target.value })}><option value="all">全部</option><option value="installed">已安装</option><option value="uninstalled">已卸载</option></select></label>
-      <label className="select-label">订阅状态<select value={subscriptionStatus} onChange={(event) => update({ subscriptionStatus: event.target.value })}>{storeSubscriptionFilters.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label></div>
-    <Status {...resource}>{resource.data && (resource.data.items.length ? <><div className="table-wrap"><table><thead><tr><th>店铺</th><th>稳定 ID</th><th>安装状态</th><th>订阅状态</th><th>套餐</th><th>到期/宽限时间</th><th>下一期开始时间</th><th>安装时间</th><th>{storeStatusUpdatedLabel}</th><th className="action-col">查看</th></tr></thead><tbody>{resource.data.items.map((store) => {
+      <label className="select-label">订阅状态<select value={subscriptionStatus} onChange={(event) => update({ subscriptionStatus: event.target.value })}>{storeSubscriptionFilters.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+      <MobileTableSort columns={storeSortColumns} sort={sort} onChange={(sortBy, sortDirection) => update({ sortBy, sortDirection })} /></div>
+    <Status {...resource}>{resource.data && (resource.data.items.length ? <><div className="table-wrap"><table><thead><tr>{storeSortColumns.map(column => <SortableHeader key={column.key} column={column} sort={sort} onSort={onSort} />)}<th className="action-col" scope="col">查看</th></tr></thead><tbody>{resource.data.items.map((store) => {
         const subscription = storeSubscriptionPresentation(store.subscription);
         return <tr key={store.storeId}><td><StoreHandleLink handle={store.handle} /></td><td className="mono">{store.storeId}</td><td><span className={`badge ${store.status}`}>{store.status === 'installed' ? '已安装' : '已卸载'}</span></td><td>{subscription.stateLabel}</td><td>{subscription.planLabel}</td><td>{subscription.expiryAt !== null ? <><span>{absoluteTime(new Date(subscription.expiryAt).toISOString())}</span><small className="cell-sub">{subscription.expiryLabel}</small></> : '—'}</td><td><SubscriptionDate value={store.subscription?.nextStartsAt} /></td><td>{absoluteTime(store.installedAt, { seconds: true })}</td><td>{absoluteTime(store.updatedAt, { seconds: true })}</td><td><Link className="row-action" to={`/stores/${encodeURIComponent(store.storeId)}?return=${encodeURIComponent(params.toString())}`}>详情 <ArrowRight size={14} /></Link></td></tr>;
       })}</tbody></table></div>
@@ -121,7 +127,7 @@ export function StoreDetailPage({ admin }: { admin: Admin }) {
         <div><dt>下一期结束时间</dt><dd><SubscriptionDate value={resource.data.subscription?.nextEndsAt} /></dd></div>
       </dl></section>
       <section className="detail-section"><h2>安装周期</h2>{resource.data.installations?.length ? <ol className="timeline">{resource.data.installations.map((cycle, index) => <li key={`${cycle.installedAt}-${index}`}><strong>安装于 {absoluteTime(cycle.installedAt, { seconds: true })}</strong><span>{cycle.uninstalledAt ? `卸载于 ${absoluteTime(cycle.uninstalledAt, { seconds: true })}` : '当前安装周期'}</span></li>)}</ol> : <p className="muted">暂无安装周期记录。</p>}</section>
-      <section className="detail-section"><h2>活动</h2><Link className="button secondary" to={`/campaigns?storeId=${encodeURIComponent(storeId)}`}>查看该商家的活动 <ArrowRight size={15} /></Link></section>
+      <StoreCampaigns key={storeId} storeId={storeId} />
     </>}</Status>
   </>;
 }

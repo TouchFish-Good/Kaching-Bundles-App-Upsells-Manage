@@ -6,6 +6,8 @@ import { absoluteTime } from './state';
 import { campaignCombinationDisplay, campaignListPath, campaignScopeResourceUrl, campaignTierDisplay, coverageConflictNotice, specifiedMarketAmountDisplays } from '../../shared/campaign-presentation.mjs';
 import { RefreshButton } from './refresh-button';
 import { storeUrl } from './store-presentation';
+import { MobileTableSort, SortableHeader, TablePager } from './table-controls';
+import { campaignSortColumns, readListSort } from '../../shared/list-sorting.mjs';
 
 function useCampaignResource<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null); const [error, setError] = useState<ApiError | null>(null); const [loading, setLoading] = useState(Boolean(path)); const [revision, setRevision] = useState(0);
@@ -48,13 +50,66 @@ function PageState({ loading, error, retry, children }: { loading: boolean; erro
 
 export function CampaignsPage() {
   const [params, setParams] = useSearchParams(); const storeId = params.get('storeId') || ''; const status = params.get('status') || 'all'; const query = params.get('query') || ''; const [draft, setDraft] = useState(query);
+  const sort = readListSort('campaigns', params) ?? readListSort('campaigns', new URLSearchParams())!;
+  const offset = Math.max(0, Number(params.get('offset') || 0) || 0);
   useEffect(() => setDraft(query), [query]);
-  const resource = useCampaignResource<List<Campaign>>(`/campaigns?${new URLSearchParams({ ...(storeId ? { storeId } : {}), ...(query ? { query } : {}), ...(status !== 'all' ? { status } : {}), limit: '100', offset: '0' })}`);
+  const resource = useCampaignResource<List<Campaign>>(`/campaigns?${new URLSearchParams({ ...(storeId ? { storeId } : {}), ...(query ? { query } : {}), ...(status !== 'all' ? { status } : {}), limit: '25', offset: String(offset), ...sort })}`);
   const items = resource.data?.items || [];
-  const update = (values: Record<string, string>) => { const next = new URLSearchParams(params); Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); setParams(next); };
+  const update = (values: Record<string, string>) => { const next = new URLSearchParams(params); Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); if (!('offset' in values)) next.delete('offset'); setParams(next); };
+  const onSort = (sortBy: string) => update({ sortBy, sortDirection: sort.sortBy === sortBy && sort.sortDirection === 'asc' ? 'desc' : 'asc' });
   return <><div className="page-title"><div><h1>活动与排障</h1><p>跨商家查看多件优惠活动、配置版本与异常处理。</p></div><div className="page-actions"><RefreshButton loading={resource.loading} onRefresh={resource.retry} /><Link className="button" to="/diagnostics">查看诊断</Link></div></div>
-    <div className="campaign-toolbar"><form className="search-box" onSubmit={(event) => { event.preventDefault(); update({ query: draft.trim() }); }}><Search size={17} /><label className="sr-only" htmlFor="campaign-query">搜索商家或活动</label><input id="campaign-query" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="搜索商家 handle、ID 或活动名称" /><button type="submit" aria-label="查询活动" title="查询活动"><ArrowRight size={17} /></button></form><label className="select-label">状态<select value={status} onChange={(event) => update({ status: event.target.value })}><option value="all">全部状态</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>{storeId && <span className="scope-pill">商家 {storeId}</span>}</div>
-    <PageState {...resource}>{resource.data && (items.length ? <><div className="table-wrap"><table className="campaign-table"><thead><tr><th>活动</th><th>商家</th><th>状态</th><th>平台折扣</th><th>范围</th><th>档位</th><th>版本</th><th>最近更新</th><th>查看</th></tr></thead><tbody>{items.map((campaign) => <tr key={`${campaign.storeId}-${campaign.id}`}><td><strong>{campaign.name}</strong><small className="cell-sub mono">{campaign.id}</small></td><td><strong><MerchantLink handle={campaign.shopHandle} /></strong><small className="cell-sub mono">{campaign.storeId || '—'}</small></td><td><span className={`badge campaign-${campaign.status}`}>{campaign.activationPending ? '待确认' : labels[campaign.status]}</span></td><td>{campaign.platformDiscountState === 'active' ? '启用' : campaign.platformDiscountState === 'paused' ? '已暂停' : campaign.platformDiscountState === 'removed' ? '已删除' : '无'}</td><td>{scopeText(campaign)}</td><td>{campaign.tiers.length} 档</td><td className="mono">r{campaign.revision}</td><td>{absoluteTime(campaign.updatedAt)}</td><td><Link className="row-action" to={`/campaigns/${encodeURIComponent(campaign.id)}?storeId=${encodeURIComponent(campaign.storeId || storeId)}`}>详情 <ArrowRight size={14} /></Link></td></tr>)}</tbody></table></div><div className="mobile-records">{items.map((campaign) => <article className="mobile-record" key={`${campaign.storeId}-${campaign.id}`}><div><strong><Link to={`/campaigns/${encodeURIComponent(campaign.id)}?storeId=${encodeURIComponent(campaign.storeId || storeId)}`}>{campaign.name}</Link></strong><span className={`badge campaign-${campaign.status}`}>{campaign.activationPending ? '待确认' : labels[campaign.status]}</span></div><small><MerchantLink handle={campaign.shopHandle} /> · {scopeText(campaign)}</small><span className="mono">{campaign.id}</span><Link className="row-action" to={`/campaigns/${encodeURIComponent(campaign.id)}?storeId=${encodeURIComponent(campaign.storeId || storeId)}`}>详情 <ArrowRight size={14} /></Link></article>)}</div></> : <div className="empty-state"><strong>没有符合条件的活动</strong><p>调整搜索或状态筛选后重试。</p></div>)}</PageState></>;
+    <div className="campaign-toolbar"><form className="search-box" onSubmit={(event) => { event.preventDefault(); update({ query: draft.trim() }); }}><Search size={17} /><label className="sr-only" htmlFor="campaign-query">搜索商家或活动</label><input id="campaign-query" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="搜索商家 handle、ID 或活动名称" /><button type="submit" aria-label="查询活动" title="查询活动"><ArrowRight size={17} /></button></form><label className="select-label">状态<select value={status} onChange={(event) => update({ status: event.target.value })}><option value="all">全部状态</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><MobileTableSort columns={campaignSortColumns} sort={sort} onChange={(sortBy, sortDirection) => update({ sortBy, sortDirection })} />{storeId && <span className="scope-pill">商家 {storeId}</span>}</div>
+    <PageState {...resource}>{resource.data && (items.length ? <><div className="table-wrap"><table className="campaign-table"><thead><tr>{campaignSortColumns.map(column => <SortableHeader key={column.key} column={column} sort={sort} onSort={onSort} />)}<th scope="col">查看</th></tr></thead><tbody>{items.map((campaign) => <tr key={`${campaign.storeId}-${campaign.id}`}><td><strong>{campaign.name}</strong><small className="cell-sub mono">{campaign.id}</small></td><td><strong><MerchantLink handle={campaign.shopHandle} /></strong><small className="cell-sub mono">{campaign.storeId || '—'}</small></td><td><span className={`badge campaign-${campaign.status}`}>{campaign.activationPending ? '待确认' : labels[campaign.status]}</span></td><td>{campaign.platformDiscountState === 'active' ? '启用' : campaign.platformDiscountState === 'paused' ? '已暂停' : campaign.platformDiscountState === 'removed' ? '已删除' : '无'}</td><td>{scopeText(campaign)}</td><td>{campaign.tiers.length} 档</td><td className="mono">r{campaign.revision}</td><td>{absoluteTime(campaign.updatedAt)}</td><td><Link className="row-action" to={`/campaigns/${encodeURIComponent(campaign.id)}?storeId=${encodeURIComponent(campaign.storeId || storeId)}`}>详情 <ArrowRight size={14} /></Link></td></tr>)}</tbody></table></div><div className="mobile-records">{items.map((campaign) => <article className="mobile-record" key={`${campaign.storeId}-${campaign.id}`}><div><strong><Link to={`/campaigns/${encodeURIComponent(campaign.id)}?storeId=${encodeURIComponent(campaign.storeId || storeId)}`}>{campaign.name}</Link></strong><span className={`badge campaign-${campaign.status}`}>{campaign.activationPending ? '待确认' : labels[campaign.status]}</span></div><small><MerchantLink handle={campaign.shopHandle} /> · {scopeText(campaign)}</small><span className="mono">{campaign.id}</span><Link className="row-action" to={`/campaigns/${encodeURIComponent(campaign.id)}?storeId=${encodeURIComponent(campaign.storeId || storeId)}`}>详情 <ArrowRight size={14} /></Link></article>)}</div><TablePager offset={offset} count={items.length} total={resource.data.total ?? 0} onPage={(value) => update({ offset: String(value) })} /></> : <div className="empty-state"><strong>没有符合条件的活动</strong><p>调整搜索或状态筛选后重试。</p></div>)}</PageState></>;
+}
+
+const storeCampaignPageSize = 25;
+
+export function StoreCampaigns({ storeId }: { storeId: string }) {
+  const [params, setParams] = useSearchParams();
+  const requestedOffset = Number(params.get('campaignOffset') || 0);
+  const offset = Number.isSafeInteger(requestedOffset) && requestedOffset >= 0
+    ? Math.floor(requestedOffset / storeCampaignPageSize) * storeCampaignPageSize : 0;
+  const onPage = (nextOffset: number) => {
+    const next = new URLSearchParams(params);
+    if (nextOffset) next.set('campaignOffset', String(nextOffset));
+    else next.delete('campaignOffset');
+    setParams(next);
+  };
+  // A new page/store gets its own resource state, so earlier responses cannot flash old records.
+  return <StoreCampaignPage key={`${storeId}-${offset}`} storeId={storeId} offset={offset} onPage={onPage} />;
+}
+
+function StoreCampaignPage({ storeId, offset, onPage }: { storeId: string; offset: number; onPage: (offset: number) => void }) {
+  const resource = useCampaignResource<List<Campaign>>(`/campaigns?${new URLSearchParams({ storeId, limit: String(storeCampaignPageSize), offset: String(offset) })}`);
+  const items = resource.data?.items || [];
+  const total = resource.data?.total ?? 0;
+  const outOfRange = !resource.loading && !resource.error && Boolean(resource.data) && offset > 0 && offset >= total;
+  useEffect(() => {
+    if (outOfRange) onPage(Math.max(0, Math.ceil(total / storeCampaignPageSize) - 1) * storeCampaignPageSize);
+  }, [outOfRange, total, onPage]);
+  const detailPath = (campaign: Campaign) => `/campaigns/${encodeURIComponent(campaign.id)}?storeId=${encodeURIComponent(storeId)}`;
+  const statusBadge = (campaign: Campaign) => <span className={`badge campaign-${campaign.status}`}>{campaign.activationPending ? '待确认' : labels[campaign.status]}</span>;
+  return <section className="detail-section store-campaigns" aria-label="店铺活动" aria-busy={resource.loading || outOfRange}>
+    <div className="section-heading store-campaign-heading"><div><h2>活动</h2><span aria-live="polite">{resource.loading || outOfRange ? '正在加载活动…' : resource.error ? '全部状态' : `共 ${total} 个活动 · 全部状态`}</span></div><RefreshButton loading={resource.loading || outOfRange} onRefresh={resource.retry} /></div>
+    <PageState {...resource} loading={resource.loading || outOfRange}>{resource.data && (items.length ? <>
+      <div className="table-wrap"><table className="campaign-table"><thead><tr><th scope="col">活动</th><th scope="col">状态</th><th scope="col">适用范围</th><th scope="col">档位</th><th scope="col">开始时间</th><th scope="col">结束时间</th><th scope="col">最近更新</th><th scope="col">查看</th></tr></thead><tbody>{items.map((campaign) => <tr key={campaign.id}>
+        <td><Link className="table-link" to={detailPath(campaign)}>{campaign.name}</Link><small className="cell-sub mono">{campaign.id}</small></td>
+        <td>{statusBadge(campaign)}</td><td>{scopeText(campaign)}</td><td>{campaign.tiers.length} 档</td>
+        <td>{campaign.startsAt ? absoluteTime(campaign.startsAt) : '立即生效'}</td><td>{campaign.endsAt ? absoluteTime(campaign.endsAt) : '持续生效'}</td>
+        <td>{absoluteTime(campaign.updatedAt)}</td><td><Link className="row-action" to={detailPath(campaign)}>详情 <ArrowRight size={14} aria-hidden="true" /></Link></td>
+      </tr>)}</tbody></table></div>
+      <div className="mobile-records">{items.map((campaign) => <article className="mobile-record" key={campaign.id}>
+        <div><strong><Link to={detailPath(campaign)}>{campaign.name}</Link></strong>{statusBadge(campaign)}</div>
+        <span className="mono">{campaign.id}</span><span>适用范围：{scopeText(campaign)} · {campaign.tiers.length} 档</span>
+        <small>开始时间：{campaign.startsAt ? absoluteTime(campaign.startsAt) : '立即生效'}</small><small>结束时间：{campaign.endsAt ? absoluteTime(campaign.endsAt) : '持续生效'}</small>
+        <small>最近更新：{absoluteTime(campaign.updatedAt)}</small><Link className="row-action" to={detailPath(campaign)}>详情 <ArrowRight size={14} aria-hidden="true" /></Link>
+      </article>)}</div>
+      <div className="pager"><span>{offset + 1}–{offset + items.length} / {total}</span><div>
+        <button className="icon-button" type="button" title="上一页" aria-label="上一页" disabled={offset === 0} onClick={() => onPage(Math.max(0, offset - storeCampaignPageSize))}><ArrowLeft size={17} aria-hidden="true" /></button>
+        <button className="icon-button" type="button" title="下一页" aria-label="下一页" disabled={offset + items.length >= total} onClick={() => onPage(offset + storeCampaignPageSize)}><ArrowRight size={17} aria-hidden="true" /></button>
+      </div></div>
+    </> : <div className="empty-state"><strong>该店铺暂无活动</strong><p>此处显示该店铺在本应用中保留的全部活动。</p></div>)}</PageState>
+  </section>;
 }
 
 export function CampaignDetailPage({ admin }: { admin: Admin }) {

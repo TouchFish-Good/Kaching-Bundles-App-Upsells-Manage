@@ -16,6 +16,7 @@
     "build:web": "tsc --noEmit && vite build",
     "check:worker": "tsc --noEmit -p worker/tsconfig.json",
     "test": "npm run test:worker",
+    "test:web": "node --test web/test/*.test.mjs",
     "test:worker": "vitest run --config worker/vitest.config.ts"
   },
   "dependencies": {

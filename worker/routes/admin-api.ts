@@ -3,6 +3,7 @@ import { AdminStore } from '../db/admin-store';
 import type { Env } from '../env';
 import { internalDelete, internalGet, internalPatch, internalPost, SourceRequestError } from '../internal/merchant-client';
 import { projectSource } from '../source-projection';
+import { readListSort } from '../../shared/list-sorting.mjs';
 
 export type Owner = {
   id: string;
@@ -160,12 +161,14 @@ export function registerAdminApiRoutes(app: Hono<{ Bindings: Env; Variables: Api
   app.get('/overview', requireOwner, source(() => '/overview'));
   app.get('/stores', requireOwner, (context) => {
     const pagination = sourcePage(context);
+    const sort = readListSort('stores', new URL(context.req.url).searchParams);
+    if (!sort) return context.json({ error: { code: 'INVALID_SORT' }, requestId: context.get('requestId') }, 422);
     if (!pagination) return context.json({ error: { code: 'INVALID_PAGINATION' }, requestId: context.get('requestId') }, 422);
     const subscriptionStatus = context.req.query('subscriptionStatus');
     if (subscriptionStatus !== undefined && !['all', 'unknown', 'trial', 'active', 'grace', 'review_pending', 'inactive', 'unactive', 'pending', 'cancelled', 'expired', 'scheduled', 'unverified'].includes(subscriptionStatus)) {
       return context.json({ error: { code: 'INVALID_SUBSCRIPTION_STATUS' }, requestId: context.get('requestId') }, 422);
     }
-    return source(() => sourcePath('/stores', { query: context.req.query('query'), status: context.req.query('status'), subscriptionStatus, limit: String(pagination.limit), offset: String(pagination.offset) }))(context);
+    return source(() => sourcePath('/stores', { query: context.req.query('query'), status: context.req.query('status'), subscriptionStatus, limit: String(pagination.limit), offset: String(pagination.offset), ...sort }))(context);
   });
   app.get('/stores/:storeId', requireOwner, source((context) => `/stores/${encodeURIComponent(context.req.param('storeId') ?? '')}`, true));
   app.get('/stores/:storeId/bundles', requireOwner, (context) => {
@@ -211,6 +214,8 @@ export function registerAdminApiRoutes(app: Hono<{ Bindings: Env; Variables: Api
 
   app.get('/campaigns', requireOwner, (context) => {
     const storeId = context.req.query('storeId');
+    const sort = readListSort('campaigns', new URL(context.req.url).searchParams);
+    if (!sort) return context.json({ error: { code: 'INVALID_SORT' }, requestId: context.get('requestId') }, 422);
     const pagination = sourcePage(context);
     if (!pagination) return context.json({ error: { code: 'INVALID_PAGINATION' }, requestId: context.get('requestId') }, 422);
     if (storeId !== undefined && !validStoreId(storeId)) return context.json({ error: { code: 'INVALID_STORE_ID' }, requestId: context.get('requestId') }, 422);
@@ -219,8 +224,8 @@ export function registerAdminApiRoutes(app: Hono<{ Bindings: Env; Variables: Api
     if (query && query.length > 100) return context.json({ error: { code: 'INVALID_QUERY' }, requestId: context.get('requestId') }, 422);
     if (status && !['draft', 'active', 'expired'].includes(status)) return context.json({ error: { code: 'INVALID_STATUS' }, requestId: context.get('requestId') }, 422);
     const path = storeId
-      ? sourcePath(`/stores/${encodeURIComponent(storeId)}/campaigns`, { query, status, limit: String(pagination.limit), offset: String(pagination.offset) })
-      : sourcePath('/campaigns', { query, status, limit: String(pagination.limit), offset: String(pagination.offset) });
+      ? sourcePath(`/stores/${encodeURIComponent(storeId)}/campaigns`, { query, status, limit: String(pagination.limit), offset: String(pagination.offset), ...sort })
+      : sourcePath('/campaigns', { query, status, limit: String(pagination.limit), offset: String(pagination.offset), ...sort });
     return campaignRead(() => path, () => storeId ?? null, 'campaign.read')(context);
   });
   app.get('/campaigns/:id', requireOwner, (context) => {

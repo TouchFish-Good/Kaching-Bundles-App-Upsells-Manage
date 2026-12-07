@@ -89,6 +89,24 @@ it('rejects invalid subscription filters before calling the merchant application
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it('forwards validated list sorting and rejects unsafe column names before calling the source', async () => {
+  const fetch = vi.fn(async () => Response.json({ data: { total: 0, items: [] } }));
+  env.MERCHANT_APP = { fetch } as unknown as Fetcher;
+  env.ADMIN_INTERNAL_SECRET = 'test-admin-internal-secret';
+  const { cookie } = await ownerSession();
+  for (const [route, sortBy] of [['stores', 'handle'], ['campaigns', 'tierCount']]) {
+    const response = await worker.fetch(request(`/admin-api/v1/${route}?sortBy=${sortBy}&sortDirection=desc&limit=25&offset=25`, { headers: { Cookie: cookie } }), env, context);
+    expect(response.status).toBe(200);
+    const url = new URL((fetch.mock.calls.at(-1) as unknown as [Request])[0].url);
+    expect(url.searchParams.get('sortBy')).toBe(sortBy);
+    expect(url.searchParams.get('sortDirection')).toBe('desc');
+    const calls = fetch.mock.calls.length;
+    const bad = await worker.fetch(request(`/admin-api/v1/${route}?sortBy=not_a_column&sortDirection=asc`, { headers: { Cookie: cookie } }), env, context);
+    expect(bad.status).toBe(422);
+    expect(fetch.mock.calls).toHaveLength(calls);
+  }
+});
+
 it.each([
   { state: 'active' },
   { state: 'unactive', isTrial: true },

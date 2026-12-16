@@ -1,3 +1,12 @@
+2026-12-16 评论整行空白区域点击修正（本地完成，待推送部署）：
+
+- 用户明确无法点击的是评论所在整行的空白区域。根因：9430fb0只给评论正文加链接，表格行/手机卡片没有点击处理，原测试也只点击文字；并非已证明的缓存问题。
+- 评论管理的桌面整行与手机卡片增加点击跳转，目标仍是所属建议详情，成功加载后沿用现有已读确认。保留正文、所属建议的原生链接及键盘访问；忽略按钮/链接等控件、修饰键点击、已取消事件和文本选择，避免删除时误跳转或妨碍复制文本。
+- 仅新增comment-navigation的cursor:pointer，不新增或修改焦点伪类，不改版式。删除按钮独立执行，未修改商家Worker、数据库、授权或订阅。
+- 新增两个真实Chrome浏览器回归：1440px表格单元格的空白内边距、390px卡片空白均先复现不跳转，再验证进入详情和清除未读；返回列表确认删除操作成功后仍留在评论管理页面。前端22/22、后台55/55及生产构建通过。
+- 本地Vite受控夹具页面；Browser插件browser技能未提供，按既有frontend-testing-debugging流程使用Playwright。参考和结果截图/tmp/comment-row-qa/comment-row-reference-1440.png、comment-row-reference-390.png、comment-row-1440.png、comment-row-390.png；布局保持一致，页面无运行错误和横向溢出。未操作真实评论。
+- 本批修改web/src/feedback.tsx、web/src/styles.css、web/test/feedback-unread.browser.test.mjs及本记录，无新增/删除源文件。建议提交fix(admin): open feedback from comment row whitespace。尚未推送或部署。
+
 2026-12-16 单条评论文字直接跳转（已正式部署）：
 
 - 评论管理桌面表格与手机卡片的评论正文改为React Router链接，目标为所属建议详情，复用现有table-link外观、悬停下划线与浏览器链接语义；删除按钮继续独立，未修改CSS或焦点伪类。

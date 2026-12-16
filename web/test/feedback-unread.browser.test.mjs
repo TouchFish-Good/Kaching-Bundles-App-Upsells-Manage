@@ -25,16 +25,19 @@ const base = { id: 'request-1', storeId: 'store-1', handle: 'fixture-shop', isAn
 const comment = { id: 'comment-1', feedbackId: base.id, feedbackTitle: base.title, feedbackStatus: 'approved', storeId: 'store-1', authorHandle: 'fixture-shop', isAnonymous: false, content: '这是一条新评论', createdAt: base.createdAt, isDeleted: false, deletedAt: null, deletedBy: null, deletionReason: null };
 async function fixture({ failDetail = false, failRead = false, concurrent = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  const page = await context.newPage(); const errors = []; const posts = [];
+  const page = await context.newPage(); const errors = []; const posts = []; const deletions = [];
   page.on('pageerror', e => errors.push(e.message));
-  let feedbackNew = true, commentNew = true, laterNew = false;
+  let feedbackNew = true, commentNew = true, laterNew = false, deleted = false;
   await page.route('**/admin-api/v1/**', async route => {
     const url = new URL(route.request().url()); const p = url.pathname.replace('/admin-api/v1', '');
     const send = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status === 200 ? { data } : { error: { code: 'SOURCE_UNAVAILABLE' } }) });
     if (p === '/auth/me') return send({ id: 'owner', email: 'owner@example.com', role: 'Owner', environment: 'fixture', csrfToken: 'fixture-only' });
     if (p === '/feedback-notifications') return send({ feedback: Number(feedbackNew), comments: Number(commentNew) + Number(laterNew) });
     if (p === '/feedback') return send({ items: [{ ...base, isNew: feedbackNew }], total: 1, offset: 0 });
-    if (p === '/feedback-comments') return send({ items: [{ ...comment, isNew: commentNew }], total: 1, offset: 0 });
+    if (p === '/feedback-comments') return send({ items: [{ ...comment, isNew: commentNew && !deleted, isDeleted: deleted }], total: 1, offset: 0 });
+    if (p === '/feedback/request-1/comments/comment-1' && route.request().method() === 'DELETE') {
+      deletions.push(route.request().postDataJSON()); deleted = true; return send({ deleted: true });
+    }
     if (p === '/feedback/request-1') return failDetail ? send(null, 503) : send({ ...base, isNew: feedbackNew, comments: [{ ...comment, isNew: commentNew }] });
     if (p === '/feedback/request-1/read') {
       posts.push(route.request().postDataJSON());
@@ -45,7 +48,7 @@ async function fixture({ failDetail = false, failRead = false, concurrent = true
     return send(null, 503);
   });
   await page.goto(origin + '/feedback'); await page.locator('tbody tr').waitFor();
-  return { page, context, errors, posts, fixRead: () => { failRead = false; } };
+  return { page, context, errors, posts, deletions, fixRead: () => { failRead = false; } };
 }
 test('list marks new items; successful preview persists read state and leaves concurrently arriving comments new', async () => {
   const { page, context, errors, posts } = await fixture();
@@ -121,3 +124,34 @@ test('mobile comments expose new markers and clear both menus after previewing a
     await shot(page, 'feedback-preview-read-390');
   } finally { await context.close(); }
 });
+
+for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+  test(`comment blank area opens details at ${viewport.width}px while delete stays independent`, async () => {
+    const { page, context, errors, posts, deletions } = await fixture({ concurrent: false });
+    try {
+      await page.getByRole('link', { name: /评论管理/ }).click();
+      await page.getByRole('heading', { name: '评论管理', exact: true }).waitFor();
+      await page.locator('tbody').getByText(comment.content, { exact: true }).waitFor();
+      await page.setViewportSize(viewport);
+      await shot(page, `comment-row-reference-${viewport.width}`);
+      const record = viewport.width > 600 ? page.locator('tbody tr') : page.locator('.mobile-record');
+      const blankArea = viewport.width > 600 ? record.locator('td').nth(1) : record;
+      await blankArea.click({ position: { x: 8, y: 8 } });
+      await page.waitForURL('**/feedback/request-1', { timeout: 1500 });
+      await page.getByRole('heading', { name: base.title, exact: true }).waitFor();
+      await page.waitForFunction(() => document.querySelectorAll('nav .has-new').length === 0);
+      assert.deepEqual(posts, [{ commentIds: ['comment-1'] }]);
+      if (viewport.width < 600) await page.getByRole('button', { name: '打开导航' }).click();
+      await page.getByRole('link', { name: /评论管理/ }).click();
+      await record.getByRole('link', { name: comment.content, exact: true }).waitFor();
+      await shot(page, `comment-row-${viewport.width}`);
+      page.once('dialog', dialog => dialog.accept());
+      await record.getByRole('button', { name: '删除评论' }).click();
+      await record.getByText('已删除', { exact: viewport.width > 600 }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/feedback-comments');
+      assert.deepEqual(deletions, [{ reason: '开发者后台删除' }]);
+      assert.deepEqual(errors, []);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } finally { await context.close(); }
+  });
+}

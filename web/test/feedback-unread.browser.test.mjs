@@ -66,18 +66,20 @@ test('list marks new items; successful preview persists read state and leaves co
     await page.locator('tbody tr').waitFor(); assert.equal(await page.locator('tbody .new-marker').count(), 0);
     await page.reload(); await page.locator('tbody tr').waitFor();
     assert.equal(await page.locator('tbody .new-marker').count(), 0);
-    await page.getByRole('link', { name: /评论管理/ }).click(); await page.locator('tbody tr').waitFor();
+    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /评论管理/ }).click(); await page.locator('tbody tr').waitFor();
     await page.getByRole('heading', { name: '评论管理', exact: true }).waitFor();
     await page.locator('tbody').getByText(comment.content, { exact: true }).waitFor();
     await shot(page, 'comment-link-reference-1440');
     const commentLink = page.locator('tbody').getByRole('link', { name: comment.content, exact: true });
     assert.equal(await commentLink.count(), 1);
-    assert.equal(await commentLink.getAttribute('href'), '/feedback/request-1');
+    const target = new URL(await commentLink.getAttribute('href'), origin);
+    assert.equal(target.pathname, '/feedback/request-1');
+    assert.equal(target.searchParams.get('from'), 'comments');
     await shot(page, 'comment-link-1440');
     await commentLink.click();
     await page.getByRole('heading', { name: base.title, exact: true }).waitFor();
     assert.equal(new URL(page.url()).pathname, '/feedback/request-1');
-    await page.getByRole('link', { name: /评论管理/ }).click(); await page.locator('tbody tr').waitFor();
+    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /评论管理/ }).click(); await page.locator('tbody tr').waitFor();
     await page.setViewportSize({ width: 390, height: 844 }); await page.getByRole('button', { name: '打开导航' }).click();
     await shot(page, 'comments-new-mobile-390');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -107,7 +109,7 @@ test('failed read persistence retains markers and offers a retry', async () => {
 test('mobile comments expose new markers and clear both menus after previewing all new items', async () => {
   const { page, context } = await fixture({ concurrent: false });
   try {
-    await page.getByRole('link', { name: /评论管理/ }).click(); await page.locator('tbody tr').waitFor();
+    await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /评论管理/ }).click(); await page.locator('tbody tr').waitFor();
     await shot(page, 'comments-new-1440');
     assert.equal(await page.locator('tbody .new-marker').count(), 1);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -129,7 +131,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
   test(`comment blank area opens details at ${viewport.width}px while delete stays independent`, async () => {
     const { page, context, errors, posts, deletions } = await fixture({ concurrent: false });
     try {
-      await page.getByRole('link', { name: /评论管理/ }).click();
+      await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /评论管理/ }).click();
       await page.getByRole('heading', { name: '评论管理', exact: true }).waitFor();
       await page.locator('tbody').getByText(comment.content, { exact: true }).waitFor();
       await page.setViewportSize(viewport);
@@ -137,12 +139,12 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       const record = viewport.width > 600 ? page.locator('tbody tr') : page.locator('.mobile-record');
       const blankArea = viewport.width > 600 ? record.locator('td').nth(1) : record;
       await blankArea.click({ position: { x: 8, y: 8 } });
-      await page.waitForURL('**/feedback/request-1', { timeout: 1500 });
+      await page.waitForURL(/\/feedback\/request-1(?:\?|$)/, { timeout: 1500 });
       await page.getByRole('heading', { name: base.title, exact: true }).waitFor();
       await page.waitForFunction(() => document.querySelectorAll('nav .has-new').length === 0);
       assert.deepEqual(posts, [{ commentIds: ['comment-1'] }]);
       if (viewport.width < 600) await page.getByRole('button', { name: '打开导航' }).click();
-      await page.getByRole('link', { name: /评论管理/ }).click();
+      await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /评论管理/ }).click();
       await record.getByRole('link', { name: comment.content, exact: true }).waitFor();
       await shot(page, `comment-row-${viewport.width}`);
       page.once('dialog', dialog => dialog.accept());
@@ -152,6 +154,64 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       assert.deepEqual(deletions, [{ reason: '开发者后台删除' }]);
       assert.deepEqual(errors, []);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } finally { await context.close(); }
+  });
+}
+
+for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+  test(`suggestion blank area opens details and returns to its filtered list at ${viewport.width}px`, async () => {
+    const { page, context, errors } = await fixture({ concurrent: false });
+    const filters = new URLSearchParams({ status: 'approved', query: '组合', sort: 'votes', store: 'fixture-shop', offset: '25' });
+    try {
+      await page.goto(`${origin}/feedback?${filters}`);
+      await page.locator('tbody').getByText(base.title, { exact: true }).waitFor();
+      await page.setViewportSize(viewport);
+      await shot(page, `suggestion-row-reference-${viewport.width}`);
+      const record = viewport.width > 600 ? page.locator('tbody tr').locator('td').nth(1) : page.locator('.mobile-record');
+      await record.click({ position: { x: 8, y: 8 } });
+      await page.waitForURL(/\/feedback\/request-1(?:\?|$)/, { timeout: 1500 });
+      await page.getByRole('heading', { name: base.title, exact: true }).waitFor();
+      const back = page.getByRole('link', { name: '返回需求与建议', exact: true });
+      assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.toString(), filters.toString());
+      await shot(page, `suggestion-detail-${viewport.width}`);
+      await back.click(); await page.getByRole('heading', { name: '需求与建议', exact: true }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/feedback');
+      assert.equal(new URL(page.url()).searchParams.toString(), filters.toString());
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  test(`return from comments preserves origin and filters after detail reload at ${viewport.width}px`, async () => {
+    const { page, context, errors } = await fixture({ concurrent: false });
+    const filters = new URLSearchParams({ query: '评论', store: 'fixture-shop', from: '2026-12-01', to: '2026-12-16', offset: '25' });
+    try {
+      for (const entry of ['row', 'body', 'source']) {
+        await page.setViewportSize(viewport);
+        await page.goto(`${origin}/feedback-comments?${filters}`);
+        const record = viewport.width > 600 ? page.locator('tbody tr') : page.locator('.mobile-record');
+        await record.getByText(comment.content, { exact: true }).waitFor();
+        if (entry === 'row') {
+          const blank = viewport.width > 600 ? record.locator('td').nth(1) : record;
+          await blank.click({ position: { x: 8, y: 8 } });
+        } else {
+          await record.getByRole('link', { name: entry === 'body' ? comment.content : base.title, exact: true }).click();
+        }
+        await page.getByRole('heading', { name: base.title, exact: true }).waitFor();
+        const back = page.getByRole('link', { name: '返回评论管理', exact: true });
+        assert.equal(await back.count(), 1);
+        assert.equal(new URL(page.url()).searchParams.get('from'), 'comments');
+        if (entry === 'row') {
+          await page.reload(); await page.getByRole('heading', { name: base.title, exact: true }).waitFor();
+          await shot(page, `comment-return-${viewport.width}`);
+        }
+        const target = new URL(await back.getAttribute('href'), origin);
+        assert.equal(target.pathname, '/feedback-comments');
+        assert.equal(target.searchParams.toString(), filters.toString());
+        await back.click(); await page.getByRole('heading', { name: '评论管理', exact: true }).waitFor();
+        assert.equal(new URL(page.url()).pathname, '/feedback-comments');
+        assert.equal(new URL(page.url()).searchParams.toString(), filters.toString());
+      }
+      assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
 }

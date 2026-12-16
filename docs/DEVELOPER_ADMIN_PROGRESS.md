@@ -1,12 +1,14 @@
-2026-12-16 建议整行点击与详情返回来源（本地完成，待推送部署）：
+2026-12-16 建议整行点击与详情返回来源（已正式部署）：
 
 - 用户当前正式浏览器实际仍运行index-WnvkrtcI.js，旧评论行class为空、cursor:auto且正文无链接；整页刷新后加载index-DgmfcZii.js，行具有comment-navigation/pointer。实际点击seed-commenter-bundle-06所在旧评论行的商家单元格空白，进入/feedback/seed-20261126-bundle并加载“希望新增组合销售功能”详情；该新版脚本没有对应控制台错误。没有创建、编辑或删除生产评论。
 - 按用户新增要求，为需求与建议桌面表格整行增加点击进入详情，复用评论行的点击保护；手机沿用已可整卡点击的链接，保留现有页面外观。新增feedback-navigation复用cursor:pointer，未修改焦点规则。
 - 原返回错误源于详情页返回链接固定指向/feedback。现在评论正文、整行、所属建议三种入口统一携带from=comments与原列表query字符串；详情显示“返回评论管理”，回到/feedback-comments。来自建议列表或无来源直接进入则显示“返回需求与建议”。搜索、商家、日期、状态、排序、offset等原URL条件保留；详情整页刷新后仍能返回来源。目标路由只从两个固定本地路径选择，返回参数只作为query使用。
 - 未修改原有已读业务：只有详情成功加载才显式确认已读；新增返回来源参数不会创建额外API或影响删除。共用行导航保留链接、按钮、键盘链接访问、修饰键和文本选择的既有保护。
 - 先复现桌面建议空白不跳转及两种设备缺少“返回评论管理”，再验证修正。前端26/26、后台55/55及生产构建通过；新覆盖桌面/手机建议空白跳转与原筛选返回，以及评论三种入口、详情刷新、返回原评论筛选。修正手机循环用例应等待可见手机卡片而非隐藏桌面表格的等待条件。
-- 本地Chrome/Playwright+Vite夹具1440×1000、390×844；参考和截图/tmp/feedback-return-qa/suggestion-row-reference-1440.png、suggestion-row-reference-390.png、suggestion-detail-1440.png、suggestion-detail-390.png、comment-return-1440.png、comment-return-390.png。布局保持一致，新增来源对应返回文案。真实用户Chrome仅验证了上个已部署版本的旧评论跳转，新功能尚未部署。
-- 本批修改web/src/feedback.tsx、web/src/styles.css、web/test/feedback-unread.browser.test.mjs及本记录，无新增/删除源文件，商家仓库与数据库未改。建议提交feat(admin): preserve feedback return context and open suggestion rows。
+- 本地Chrome/Playwright+Vite夹具1440×1000、390×844；参考和截图/tmp/feedback-return-qa/suggestion-row-reference-1440.png、suggestion-row-reference-390.png、suggestion-detail-1440.png、suggestion-detail-390.png、comment-return-1440.png、comment-return-390.png。布局保持一致，新增来源对应返回文案。本地验收后已发布，并追加真实用户Chrome正式环境验证，见本批发布回执。
+- 本批修改web/src/feedback.tsx、web/src/styles.css、web/test/feedback-unread.browser.test.mjs及本记录，无新增/删除源文件，商家仓库与数据库未改。用户批准后功能提交61fb5e8已推送origin/codex/feedback-unread；正式后台Worker版本ae9de9ac-9a4b-4fd5-876c-e3ea8f0903a2，保留线上变量、Secret及服务绑定。
+- 发布回执：正式域名首页、/feedback、/feedback-comments均返回200，新JS index-ckJbtOjl.js及CSS index-BjiPU0ZG.css的SHA-256与本地受测构建一致。已整页刷新用户当前Chrome标签页载入新版：商家筛选seed-commenter-bundle-06 → 点击旧评论行空白 → 希望新增组合销售功能详情 → 整页刷新详情 → 返回评论管理，确认仍回到/feedback-comments?store=seed-commenter-bundle-06；建议列表点击“希望支持满件赠品活动”所在行的空白进入详情，返回需求与建议成功。随后恢复原始无筛选的评论管理页面，未创建、删除或修改评论内容。
+- 浏览器记录两条现有通知请求取消产生的AbortError，堆栈位于通知hook的AbortController调用；该hook已有catch保留状态。实测详情和返回交互正常，无错误遮罩；本批没有扩展修改通知轮询逻辑。
 
 2026-12-16 评论整行空白区域点击修正（已正式部署）：
 

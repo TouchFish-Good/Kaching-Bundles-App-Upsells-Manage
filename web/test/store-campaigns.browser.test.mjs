@@ -45,6 +45,7 @@ async function fixture(options = {}) {
   await page.route('**/admin-api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const respond = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+    if (url.pathname.endsWith('/feedback-notifications')) return respond({ data: { feedback: 0, comments: 0 } });
     if (url.pathname.endsWith('/auth/me')) return respond({ data: admin });
     if (url.pathname.endsWith(`/stores/${storeId}`)) return respond({ data: store });
     if (url.pathname.endsWith('/stores')) {

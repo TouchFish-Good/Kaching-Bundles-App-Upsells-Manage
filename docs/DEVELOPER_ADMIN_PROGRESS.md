@@ -1,3 +1,12 @@
+2026-12-16 需求与建议、评论管理新增状态（本地完成，待推送部署）：
+
+- 两个菜单分别显示新增数量并变红；桌面表格、手机记录卡片显示“新增”。成功预览详情后才提交已读请求，持久化成功后清除已加载记录的标记并刷新菜单。列表浏览不清除，全部读完菜单恢复；预览期间新收到的评论仍新增。
+- 商家 D1 保存唯一 Owner 的已读状态，新增 0026 迁移及索引计数。后台新增 Owner 认证的通知查询、带 CSRF 和审计的已读请求，复用内部 HMAC 服务绑定及字段白名单投影；不返回私有已读时间。菜单在页面可见时每30秒、路由切换及恢复焦点刷新，过期响应不覆盖新结果。失败保留状态并支持重试。
+- 沿用原 UI 和红色 Design Token；补齐评论管理原本在手机断点隐藏表格后缺少的记录卡片，无焦点伪类改动。无商家 App 前端、app-block、Discount Function、订阅或授权逻辑变更。
+- Worker 55/55、前端20/20（本功能4项Chrome交互）、Worker类型检查和前端生产构建通过。商家 Worker 全量527/527及类型检查通过。桌面1440×1000、手机390×844，验证非空、无框架遮罩、无页面运行异常、新增/已读/失败重试交互。现有Browser插件的browser技能未提供，使用项目Playwright/Chrome和Vite受控接口夹具，未操作生产数据。
+- 参考 `/tmp/feedback-unread-qa/feedback-reference-1440.png`；结果 `feedback-new-1440.png`、`comments-new-1440.png`、`comments-records-390.png`、`comments-new-mobile-390.png`、`feedback-preview-read-390.png`、`feedback-read-retry-1440.png`。视觉对比保留布局，仅新增计数/标签与手机评论卡片。
+- 尚未推送、部署或生产端到端联调。批准后先应用商家数据库迁移、部署商家Worker，再发布本后台；历史记录首次初始化为已读。建议提交 `feat(admin): highlight new feedback and clear after preview`。
+
 # Developer Admin Console 进度
 
 更新日期：2026-12-07。

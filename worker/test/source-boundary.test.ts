@@ -339,3 +339,38 @@ it('projects only approved Owner feedback fields and maps merchant failures to S
   expect(response.status).toBe(200);
   expect(JSON.stringify(await response.json())).not.toContain('secret');
 });
+
+it('protects unread counts with Owner auth and read acknowledgements with CSRF', async () => {
+  env.ADMIN_INTERNAL_SECRET = 'test-admin-internal-secret';
+  const sent: Request[] = [];
+  env.MERCHANT_APP = { fetch: async (req: Request) => {
+    sent.push(req);
+    return Response.json({ data: req.method === 'GET' ? { feedback: 2, comments: 3, ignored: 'private' } : { read: true } });
+  } } as unknown as Fetcher;
+  expect((await worker.fetch(request('/admin-api/v1/feedback-notifications'), env, context)).status).toBe(401);
+  const { cookie, csrfToken } = await ownerSession();
+  const counts = await worker.fetch(request('/admin-api/v1/feedback-notifications', { headers: { Cookie: cookie } }), env, context);
+  expect(counts.status).toBe(200);
+  expect((await counts.json() as any).data).toEqual({ feedback: 2, comments: 3 });
+  const path = '/admin-api/v1/feedback/request-1/read';
+  expect((await worker.fetch(request(path, { method: 'POST', headers: { Cookie: cookie }, body: '{"commentIds":[]}' }), env, context)).status).toBe(403);
+  const headers = { Cookie: cookie, 'x-csrf-token': csrfToken, 'content-type': 'application/json' };
+  expect((await worker.fetch(request(path, { method: 'POST', headers, body: '{"commentIds":["bad/id"]}' }), env, context)).status).toBe(422);
+  const result = await worker.fetch(request(path, { method: 'POST', headers, body: '{"commentIds":["comment-1"]}' }), env, context);
+  expect(result.status).toBe(200);
+  expect((await result.json() as any).data).toEqual({ read: true });
+  expect(new URL(sent.at(-1)!.url).pathname).toBe('/internal/admin/v1/feedback/request-1/read');
+  expect(await sent.at(-1)!.json()).toEqual({ commentIds: ['comment-1'] });
+});
+
+it('preserves unread flags, rejects malformed flags and strips private read timestamps', async () => {
+  const { projectSource } = await import('../source-projection');
+  const summary = { id: 'request-1', storeId: 'store-1', handle: 'shop', isAnonymous: false, title: 'Title', excerpt: 'Body', status: 'pending', displayStatus: 'pending', hiddenReason: null, voteCount: 0, commentCount: 0, createdAt: '2026-12-16T00:00:00Z', updatedAt: '2026-12-16T00:00:00Z', hasOfficialReply: false };
+  const project = (extra: Record<string, unknown>) => projectSource('/feedback', { status: 200, body: { data: { total: 1, offset: 0, items: [{ ...summary, ...extra }] } } });
+  expect(project({ isNew: true, owner_read_at: 'private' }).body).toMatchObject({ data: { items: [{ isNew: true }] } });
+  expect(JSON.stringify(project({ isNew: false, owner_read_at: 'private' }).body)).not.toContain('private');
+  expect(() => project({ isNew: 'true' })).toThrow();
+  for (const counts of [{ feedback: -1, comments: 0 }, { feedback: 0, comments: 1.5 }, { feedback: 1 }]) {
+    expect(() => projectSource('/feedback-notifications', { status: 200, body: { data: counts } })).toThrow();
+  }
+});

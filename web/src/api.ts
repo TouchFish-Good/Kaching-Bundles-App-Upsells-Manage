@@ -12,17 +12,18 @@ export type Overview = { installedStoreCount: Metric; activeBundleCount: Metric;
 export type FeedbackStatus = 'pending' | 'approved' | 'in_progress' | 'released' | 'rejected';
 export type FeedbackDisplayStatus = FeedbackStatus | 'rejected_hidden' | 'withdrawn';
 export type Feedback = {
+  isNew?: boolean;
   id: string; storeId: string; handle: string; isAnonymous: boolean; title: string; excerpt: string; status: FeedbackStatus;
   displayStatus: FeedbackDisplayStatus; hiddenReason: string | null; voteCount: number; commentCount: number; createdAt: string; updatedAt: string; hasOfficialReply: boolean;
 };
 export type FeedbackDetail = Feedback & {
   content: string; hiddenAt: string | null; hiddenBy: string | null;
   statusHistory: { id: string; previousStatus: FeedbackStatus | null; nextStatus: FeedbackStatus; note: string | null; createdAt: string }[];
-  comments: { id: string; storeId: string; authorHandle: string; isAnonymous: boolean; content: string; createdAt: string; isDeleted: boolean; deletedAt: string | null; deletedBy: string | null; deletionReason: string | null }[];
+  comments: { isNew?: boolean; id: string; storeId: string; authorHandle: string; isAnonymous: boolean; content: string; createdAt: string; isDeleted: boolean; deletedAt: string | null; deletedBy: string | null; deletionReason: string | null }[];
   replies: { id: string; authorLabel: '多件折扣'; isOfficial: true; content: string; createdAt: string }[];
 };
 export type FeedbackList = { items: Feedback[]; total: number; offset: number };
-export type FeedbackComment = { id: string; feedbackId: string; feedbackTitle: string; feedbackStatus: FeedbackStatus; storeId: string; authorHandle: string; isAnonymous: boolean; content: string; createdAt: string; isDeleted: boolean; deletedAt: string | null; deletedBy: string | null; deletionReason: string | null };
+export type FeedbackComment = { isNew?: boolean; id: string; feedbackId: string; feedbackTitle: string; feedbackStatus: FeedbackStatus; storeId: string; authorHandle: string; isAnonymous: boolean; content: string; createdAt: string; isDeleted: boolean; deletedAt: string | null; deletedBy: string | null; deletionReason: string | null };
 export type CampaignStatus = 'draft' | 'active' | 'expired';
 export type Campaign = {
   id: string; name: string; status: CampaignStatus; revision: number; startsAt: string | null; endsAt: string | null; pauseReason: string | null; updatedAt: string;

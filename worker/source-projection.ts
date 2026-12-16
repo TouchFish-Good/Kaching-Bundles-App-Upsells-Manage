@@ -133,13 +133,18 @@ function gdprTaskList(value: unknown): Record<string, unknown> {
   return { total: value.total, offset: value.offset, items: value.items.map(gdprTask) };
 }
 
+function unreadFlag(value: Record<string, unknown>): Record<string, unknown> {
+  if (value.isNew !== undefined && typeof value.isNew !== 'boolean') throw new Error('INVALID_SOURCE');
+  return value.isNew === undefined ? {} : { isNew: value.isNew };
+}
+
 function feedbackSummary(value: unknown): Record<string, unknown> {
   if (!record(value) || !text(value.id) || !text(value.storeId) || !text(value.handle) || typeof value.isAnonymous !== 'boolean' ||
     !text(value.title) || !text(value.excerpt) || !text(value.status) || !feedbackStatuses.includes(value.status) ||
     !text(value.displayStatus) || !feedbackDisplayStatuses.includes(value.displayStatus) || !optionalText(value.hiddenReason) ||
     !Number.isInteger(value.voteCount) || !Number.isInteger(value.commentCount) || !text(value.createdAt) || !text(value.updatedAt) || typeof value.hasOfficialReply !== 'boolean') throw new Error('INVALID_SOURCE');
   return {
-    id: value.id, storeId: value.storeId, handle: value.handle, isAnonymous: value.isAnonymous, title: value.title, excerpt: value.excerpt,
+    ...unreadFlag(value), id: value.id, storeId: value.storeId, handle: value.handle, isAnonymous: value.isAnonymous, title: value.title, excerpt: value.excerpt,
     status: value.status, displayStatus: value.displayStatus, hiddenReason: value.hiddenReason, voteCount: value.voteCount,
     commentCount: value.commentCount, createdAt: value.createdAt, updatedAt: value.updatedAt, hasOfficialReply: value.hasOfficialReply,
   };
@@ -159,7 +164,7 @@ function feedbackDetail(value: unknown): Record<string, unknown> {
     }),
     comments: value.comments.map((comment) => {
       if (!record(comment) || !text(comment.id) || !text(comment.storeId) || !text(comment.authorHandle) || typeof comment.isAnonymous !== 'boolean' || !text(comment.content) || !text(comment.createdAt) || typeof comment.isDeleted !== 'boolean' || !optionalText(comment.deletedAt) || !optionalText(comment.deletedBy) || !optionalText(comment.deletionReason)) throw new Error('INVALID_SOURCE');
-      return { id: comment.id, storeId: comment.storeId, authorHandle: comment.authorHandle, isAnonymous: comment.isAnonymous, content: comment.content, createdAt: comment.createdAt, isDeleted: comment.isDeleted, deletedAt: comment.deletedAt, deletedBy: comment.deletedBy, deletionReason: comment.deletionReason };
+      return { ...unreadFlag(comment), id: comment.id, storeId: comment.storeId, authorHandle: comment.authorHandle, isAnonymous: comment.isAnonymous, content: comment.content, createdAt: comment.createdAt, isDeleted: comment.isDeleted, deletedAt: comment.deletedAt, deletedBy: comment.deletedBy, deletionReason: comment.deletionReason };
     }),
     replies: value.replies.map((reply) => {
       if (!record(reply) || !text(reply.id) || reply.authorLabel !== '多件折扣' || reply.isOfficial !== true || !text(reply.content) || !text(reply.createdAt)) throw new Error('INVALID_SOURCE');
@@ -172,7 +177,7 @@ function feedbackComment(value: unknown): Record<string, unknown> {
   if (!record(value) || !text(value.id) || !text(value.feedbackId) || !text(value.feedbackTitle) || !text(value.feedbackStatus) || !feedbackStatuses.includes(value.feedbackStatus) ||
     !text(value.storeId) || !text(value.authorHandle) || typeof value.isAnonymous !== 'boolean' || !text(value.content) || !text(value.createdAt) || typeof value.isDeleted !== 'boolean' ||
     !optionalText(value.deletedAt) || !optionalText(value.deletedBy) || !optionalText(value.deletionReason)) throw new Error('INVALID_SOURCE');
-  return { id: value.id, feedbackId: value.feedbackId, feedbackTitle: value.feedbackTitle, feedbackStatus: value.feedbackStatus, storeId: value.storeId,
+  return { ...unreadFlag(value), id: value.id, feedbackId: value.feedbackId, feedbackTitle: value.feedbackTitle, feedbackStatus: value.feedbackStatus, storeId: value.storeId,
     authorHandle: value.authorHandle, isAnonymous: value.isAnonymous, content: value.content, createdAt: value.createdAt, isDeleted: value.isDeleted,
     deletedAt: value.deletedAt, deletedBy: value.deletedBy, deletionReason: value.deletionReason };
 }
@@ -328,6 +333,14 @@ export function projectSource(path: string, result: SourceResult): Projection {
   }
   if (/^\/gdpr-tasks(?:\?.*)?$/.test(path)) return { status: 200, body: { data: gdprTaskList(data) } };
   if (/^\/gdpr-tasks\/[^/]+\/retry$/.test(path)) return { status: 200, body: { data: gdprTask(data) } };
+  if (path === '/feedback-notifications') {
+    if (!Number.isSafeInteger(data.feedback) || Number(data.feedback) < 0 || !Number.isSafeInteger(data.comments) || Number(data.comments) < 0) throw new Error('INVALID_SOURCE');
+    return { status: 200, body: { data: { feedback: data.feedback, comments: data.comments } } };
+  }
+  if (/^\/feedback\/[^/]+\/read$/.test(path)) {
+    if (data.read !== true) throw new Error('INVALID_SOURCE');
+    return { status: 200, body: { data: { read: true } } };
+  }
   if (path === '/feedback' || path.startsWith('/feedback?')) {
     if (!Number.isInteger(data.total) || !Number.isInteger(data.offset) || !Array.isArray(data.items)) throw new Error('INVALID_SOURCE');
     return { status: 200, body: { data: { total: data.total, offset: data.offset, items: data.items.map(feedbackSummary) } } };

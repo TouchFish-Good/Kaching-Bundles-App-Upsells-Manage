@@ -325,6 +325,14 @@ export function registerAdminApiRoutes(app: Hono<{ Bindings: Env; Variables: Api
   app.post('/campaigns/:id/activate', requireOwner, campaignPlatformAction('activate', 'campaign.activate'));
   app.post('/campaigns/:id/platform-delete', requireOwner, campaignPlatformAction('platform-delete', 'campaign.platform_deleted'));
 
+  app.get('/feedback-notifications', requireOwner, async (context) => {
+    try {
+      const result = projectSource('/feedback-notifications', await internalGet(context.env, '/feedback-notifications', context.get('traceId')));
+      context.header('Cache-Control', 'no-store');
+      return context.json({ ...result.body, requestId: context.get('requestId') }, result.status as 200 | 503);
+    } catch { return context.json({ error: { code: 'SOURCE_UNAVAILABLE' }, requestId: context.get('requestId') }, 503); }
+  });
+
   app.get('/feedback', requireOwner, async (context) => {
     const pagination = sourcePage(context);
     const query = context.req.query('query');
@@ -372,7 +380,7 @@ export function registerAdminApiRoutes(app: Hono<{ Bindings: Env; Variables: Api
     return context.json({ ...result.body, requestId }, result.status as 200 | 404 | 422 | 503);
   });
 
-  const feedbackWrite = (action: 'feedback.status_changed' | 'feedback.reply_created' | 'feedback.comment_deleted', request: (env: Env, id: string, body: Record<string, unknown>, commentId: string | undefined, traceId: string) => Promise<{ status: number; body: unknown }>, makePath: (id: string, commentId?: string) => string, validate: (body: Record<string, unknown>) => Record<string, unknown> | null) => async (context: ApiContext) => {
+  const feedbackWrite = (action: 'feedback.read' | 'feedback.status_changed' | 'feedback.reply_created' | 'feedback.comment_deleted', request: (env: Env, id: string, body: Record<string, unknown>, commentId: string | undefined, traceId: string) => Promise<{ status: number; body: unknown }>, makePath: (id: string, commentId?: string) => string, validate: (body: Record<string, unknown>) => Record<string, unknown> | null) => async (context: ApiContext) => {
     const id = context.req.param('id');
     const commentId = context.req.param('commentId');
     const requestId = context.get('requestId');
@@ -391,6 +399,10 @@ export function registerAdminApiRoutes(app: Hono<{ Bindings: Env; Variables: Api
     return context.json({ ...result.body, requestId }, result.status as 200 | 201 | 404 | 422 | 503);
   };
 
+  app.post('/feedback/:id/read', requireOwner, feedbackWrite('feedback.read', (env, id, body, _commentId, traceId) => internalPost(env, `/feedback/${id}/read`, body, traceId), (id) => `/feedback/${id}/read`, (body) => {
+    if (!body || !Array.isArray(body.commentIds) || body.commentIds.length > 500 || body.commentIds.some(value => typeof value !== 'string' || !validId(value))) return null;
+    return { commentIds: [...new Set(body.commentIds)] };
+  }));
   app.patch('/feedback/:id/status', requireOwner, feedbackWrite('feedback.status_changed', (env, id, body, _commentId, traceId) => internalPatch(env, `/feedback/${id}/status`, body, traceId), (id) => `/feedback/${id}/status`, (body) => {
     if (typeof body.status !== 'string' || !feedbackStatuses.includes(body.status) || (body.hideFromMerchants !== undefined && typeof body.hideFromMerchants !== 'boolean') || (body.hideFromMerchants === true && body.status !== 'rejected')) return null;
     const note = validText(body.note, 500);

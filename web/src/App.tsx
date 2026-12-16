@@ -6,6 +6,7 @@ import { FeedbackCommentsPage, FeedbackDetailPage, FeedbackPage } from './feedba
 import { ApplicationRequestsPage, AuditPage, ErrorsPage, OverviewPage, StoreDetailPage, StoresPage } from './pages';
 import { CampaignDetailPage, CampaignsPage } from './campaigns';
 import { DiagnosticsPage } from './diagnostics';
+import { useFeedbackNotifications } from './feedback-notifications';
 import { GdprTasksPage } from './gdpr';
 
 function Login({ onReady }: { onReady: (admin: Admin) => void }) {
@@ -38,6 +39,8 @@ function Login({ onReady }: { onReady: (admin: Admin) => void }) {
 function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => Promise<void> }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  const notifications = useFeedbackNotifications();
+  useEffect(notifications.refresh, [location.pathname, notifications.refresh]);
   useEffect(() => setMenuOpen(false), [location.pathname]);
   const items = [
     { to: '/overview', label: 'Overview', icon: LayoutDashboard },
@@ -46,8 +49,8 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => Promise<void
     { to: '/diagnostics', label: '诊断', icon: Activity },
     { to: '/errors', label: 'Errors', icon: Activity },
     { to: '/application-requests', label: '应用接口', icon: Activity },
-    { to: '/feedback', label: '需求与建议', icon: MessageSquareText },
-    { to: '/feedback-comments', label: '评论管理', icon: MessageSquareText },
+    { to: '/feedback', label: '需求与建议', icon: MessageSquareText, newCount: notifications.counts.feedback },
+    { to: '/feedback-comments', label: '评论管理', icon: MessageSquareText, newCount: notifications.counts.comments },
     { to: '/audit', label: 'Audit', icon: ClipboardList },
     { to: '/gdpr/customer-deletions', label: 'GDPR 客户删除', icon: ShieldCheck },
     { to: '/gdpr/merchant-deletions', label: 'GDPR 商店删除', icon: ShieldCheck },
@@ -55,7 +58,7 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => Promise<void
   return <div className="shell">
     <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
       <Link to="/overview" className="brand"><span className="brand-mark">K</span><span><strong>Kaching</strong><small>Developer Admin</small></span></Link>
-      <div className="nav-label">WORKSPACE</div><nav aria-label="主导航">{items.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}><Icon size={17} aria-hidden="true" />{label}</NavLink>)}</nav>
+      <div className="nav-label">WORKSPACE</div><nav aria-label="主导航">{items.map(({ to, label, icon: Icon, newCount }) => <NavLink key={to} to={to} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''} ${newCount ? 'has-new' : ''}`}><Icon size={17} aria-hidden="true" />{label}{!!newCount && <span className="nav-new-count" aria-label={`${newCount} 条新增`}>{newCount > 99 ? '99+' : newCount}</span>}</NavLink>)}</nav>
       <div className="sidebar-foot"><ShieldCheck size={16} aria-hidden="true" /><span>Owner 内部访问</span></div>
     </aside>
     {menuOpen && <button className="menu-scrim" onClick={() => setMenuOpen(false)} aria-label="关闭导航" />}
@@ -73,8 +76,8 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => Promise<void
       <Route path="/errors" element={<ErrorsPage />} />
       <Route path="/application-requests" element={<ApplicationRequestsPage />} />
       <Route path="/feedback" element={<FeedbackPage />} />
-      <Route path="/feedback-comments" element={<FeedbackCommentsPage admin={admin} />} />
-      <Route path="/feedback/:id" element={<FeedbackDetailPage admin={admin} />} />
+      <Route path="/feedback-comments" element={<FeedbackCommentsPage admin={admin} onRead={notifications.refresh} />} />
+      <Route path="/feedback/:id" element={<FeedbackDetailPage admin={admin} onRead={notifications.refresh} />} />
       <Route path="/audit" element={<AuditPage />} />
       <Route path="/gdpr/customer-deletions" element={<GdprTasksPage kind="customer_redact" admin={admin} />} />
       <Route path="/gdpr/merchant-deletions" element={<GdprTasksPage kind="merchant_redact" admin={admin} />} />

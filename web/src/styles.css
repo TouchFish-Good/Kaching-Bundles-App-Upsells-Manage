@@ -296,3 +296,8 @@ tbody tr:hover { background: #fafafa; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Owner unread indicators share the existing destructive color token. */
+.nav-item.has-new, .nav-item.has-new:hover, .nav-item.has-new.active { color: var(--destructive); }
+.nav-new-count { margin-left: auto; font-size: 11px; font-weight: 600; border-radius: 10px; background: var(--destructive-muted); padding: 1px 6px; }
+.new-marker { display: inline-flex; margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: var(--destructive-muted); color: var(--destructive); font-size: 11px; font-weight: 600; white-space: nowrap; vertical-align: middle; }

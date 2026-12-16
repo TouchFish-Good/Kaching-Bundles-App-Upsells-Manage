@@ -1,11 +1,11 @@
-2026-12-16 单条评论文字直接跳转（本地完成，待推送部署）：
+2026-12-16 单条评论文字直接跳转（已正式部署）：
 
 - 评论管理桌面表格与手机卡片的评论正文改为React Router链接，目标为所属建议详情，复用现有table-link外观、悬停下划线与浏览器链接语义；删除按钮继续独立，未修改CSS或焦点伪类。
 - 仍沿用现有已读规则：成功加载详情后，清除本次加载到的需求及新增评论；不是在点击评论时直接修改已读状态。失败重试和并发新增逻辑不变。
 - 更新既有浏览器回归，先确认桌面/手机正文无链接，再验证正文href、实际点击进入对应详情、手机预览后两个菜单恢复。修正用例切换页面后需等待评论内容加载的等待条件，避免拿上一页面的旧表格断言。
 - 前端20/20、后台55/55及生产构建通过。使用现有Chrome/Playwright、本地Vite受控夹具，1440×1000和390×844。未提供Browser插件browser技能，按frontend-testing-debugging回退Playwright。页面非空、无Vite遮罩、无页面运行异常，实际跳转与已读结果通过。
 - 参考与结果截图位于/tmp/comment-direct-link-qa/：comment-link-reference-1440.png、comment-link-reference-390.png、comment-link-1440.png、comment-link-390.png。相较参考，仅评论文字增加链接语义，保留页面布局。
-- 仅修改web/src/feedback.tsx、web/test/feedback-unread.browser.test.mjs及本记录，无新增/删除源文件；未修改商家应用仓库或数据库，尚未推送部署。建议提交feat(admin): link comment text to feedback details。
+- 仅修改web/src/feedback.tsx、web/test/feedback-unread.browser.test.mjs及本记录，无新增/删除源文件；未修改商家应用仓库或数据库。用户授权后代码提交9430fb0已推送origin/codex/feedback-unread，并部署正式后台，Worker版本f6769bd9-f4ce-4281-8f5d-4d07987a4b94。保留线上变量、Secret及现有绑定。正式域名首页和/feedback-comments均返回200，入口JS/CSS哈希与本次构建一致，确认提供新JS index-EOOF8fYX.js。点击及已读交互由本地真实浏览器回归覆盖，未创建生产测试评论。
 
 2026-12-16 需求与建议、评论管理新增状态（已正式部署）：
 

@@ -1,3 +1,12 @@
+2026-12-16 单条评论文字直接跳转（本地完成，待推送部署）：
+
+- 评论管理桌面表格与手机卡片的评论正文改为React Router链接，目标为所属建议详情，复用现有table-link外观、悬停下划线与浏览器链接语义；删除按钮继续独立，未修改CSS或焦点伪类。
+- 仍沿用现有已读规则：成功加载详情后，清除本次加载到的需求及新增评论；不是在点击评论时直接修改已读状态。失败重试和并发新增逻辑不变。
+- 更新既有浏览器回归，先确认桌面/手机正文无链接，再验证正文href、实际点击进入对应详情、手机预览后两个菜单恢复。修正用例切换页面后需等待评论内容加载的等待条件，避免拿上一页面的旧表格断言。
+- 前端20/20、后台55/55及生产构建通过。使用现有Chrome/Playwright、本地Vite受控夹具，1440×1000和390×844。未提供Browser插件browser技能，按frontend-testing-debugging回退Playwright。页面非空、无Vite遮罩、无页面运行异常，实际跳转与已读结果通过。
+- 参考与结果截图位于/tmp/comment-direct-link-qa/：comment-link-reference-1440.png、comment-link-reference-390.png、comment-link-1440.png、comment-link-390.png。相较参考，仅评论文字增加链接语义，保留页面布局。
+- 仅修改web/src/feedback.tsx、web/test/feedback-unread.browser.test.mjs及本记录，无新增/删除源文件；未修改商家应用仓库或数据库，尚未推送部署。建议提交feat(admin): link comment text to feedback details。
+
 2026-12-16 需求与建议、评论管理新增状态（已正式部署）：
 
 - 两个菜单分别显示新增数量并变红；桌面表格、手机记录卡片显示“新增”。成功预览详情后才提交已读请求，持久化成功后清除已加载记录的标记并刷新菜单。列表浏览不清除，全部读完菜单恢复；预览期间新收到的评论仍新增。

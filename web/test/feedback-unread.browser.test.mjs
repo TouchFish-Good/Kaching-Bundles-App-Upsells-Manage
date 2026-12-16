@@ -64,6 +64,17 @@ test('list marks new items; successful preview persists read state and leaves co
     await page.reload(); await page.locator('tbody tr').waitFor();
     assert.equal(await page.locator('tbody .new-marker').count(), 0);
     await page.getByRole('link', { name: /评论管理/ }).click(); await page.locator('tbody tr').waitFor();
+    await page.getByRole('heading', { name: '评论管理', exact: true }).waitFor();
+    await page.locator('tbody').getByText(comment.content, { exact: true }).waitFor();
+    await shot(page, 'comment-link-reference-1440');
+    const commentLink = page.locator('tbody').getByRole('link', { name: comment.content, exact: true });
+    assert.equal(await commentLink.count(), 1);
+    assert.equal(await commentLink.getAttribute('href'), '/feedback/request-1');
+    await shot(page, 'comment-link-1440');
+    await commentLink.click();
+    await page.getByRole('heading', { name: base.title, exact: true }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/feedback/request-1');
+    await page.getByRole('link', { name: /评论管理/ }).click(); await page.locator('tbody tr').waitFor();
     await page.setViewportSize({ width: 390, height: 844 }); await page.getByRole('button', { name: '打开导航' }).click();
     await shot(page, 'comments-new-mobile-390');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -99,7 +110,13 @@ test('mobile comments expose new markers and clear both menus after previewing a
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.mobile-record .new-marker').waitFor({ timeout: 2000 });
     await shot(page, 'comments-records-390');
-    await page.locator('.mobile-record').getByRole('link', { name: base.title }).click();
+    await shot(page, 'comment-link-reference-390');
+    const commentLink = page.locator('.mobile-record').getByRole('link', { name: comment.content, exact: true });
+    assert.equal(await commentLink.count(), 1);
+    await shot(page, 'comment-link-390');
+    await commentLink.click();
+    await page.getByRole('heading', { name: base.title, exact: true }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/feedback/request-1');
     await page.waitForFunction(() => document.querySelectorAll('nav .has-new').length === 0);
     await shot(page, 'feedback-preview-read-390');
   } finally { await context.close(); }
